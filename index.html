@@ -6,10 +6,8 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>Barcode → Excel</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<title>Label Photo Batcher</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
   :root {
     --bg: #0f1115;
@@ -32,6 +30,7 @@
     margin-inline: auto;
   }
   h1 { font-size: 20px; margin: 4px 0 16px; text-align: center; }
+  h2 { font-size: 15px; margin: 24px 0 8px; color: var(--muted); }
   #videoWrap {
     position: relative;
     width: 100%;
@@ -41,24 +40,7 @@
     background: #000;
     aspect-ratio: 4 / 3;
   }
-  video#preview {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-  #guideBox {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 80%;
-    height: 40%;
-    border: 3px dashed rgba(79, 140, 255, 0.85);
-    border-radius: 10px;
-    pointer-events: none;
-    box-shadow: 0 0 0 2000px rgba(0,0,0,0.25);
-  }
+  video#preview { width: 100%; height: 100%; object-fit: cover; display: block; }
   .status {
     text-align: center;
     margin: 10px 0;
@@ -67,13 +49,14 @@
     min-height: 20px;
   }
   .status.error { color: var(--bad); font-weight: 600; }
-  .row { display: flex; gap: 8px; margin: 12px 0; }
+  .status.good { color: var(--good); font-weight: 600; }
+  .row { display: flex; gap: 8px; margin: 10px 0; }
   button {
     flex: 1;
-    padding: 14px;
+    padding: 13px;
     border: none;
     border-radius: 10px;
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 600;
     cursor: pointer;
     background: var(--panel);
@@ -81,74 +64,85 @@
     border: 1px solid var(--border);
   }
   button.primary { background: var(--accent); color: white; border: none; }
-  button.capture {
-    background: var(--good);
-    color: #06210f;
-    font-size: 18px;
-    padding: 18px;
-  }
+  button.capture { background: var(--good); color: #06210f; font-size: 17px; padding: 16px; }
   button:active { opacity: 0.8; }
   button:disabled { opacity: 0.4; cursor: not-allowed; }
-  #count { text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 8px; }
-  #version { text-align: center; color: var(--muted); font-size: 11px; margin-top: 16px; opacity: 0.6; }
-  ul#log {
-    list-style: none;
-    padding: 0;
-    margin: 8px 0 0;
-    max-height: 200px;
-    overflow-y: auto;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-  }
-  ul#log li {
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--border);
-    font-size: 14px;
+  input[type=file] { display: none; }
+
+  .batchHeader {
     display: flex;
     justify-content: space-between;
+    align-items: baseline;
+    margin-top: 20px;
   }
-  ul#log li:last-child { border-bottom: none; }
-  ul#log li span.del { color: var(--bad); cursor: pointer; font-weight: bold; padding-left: 10px; }
+  .batchHeader .label { font-weight: 700; font-size: 15px; }
+  .batchHeader .count { color: var(--muted); font-size: 13px; }
+  .progressBar {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    margin: 6px 0 12px;
+  }
+  .progressBar .fill { height: 100%; background: var(--accent); transition: width 0.2s; }
 
-  /* Big success/failure banner */
-  #banner {
-    position: fixed;
-    inset: 0;
+  #photoGrid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .thumb {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb .thumbDel {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    background: rgba(0,0,0,0.65);
+    color: white;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    flex-direction: column;
-    gap: 12px;
-    text-align: center;
-    padding: 24px;
-    z-index: 1000;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.15s ease;
+    font-size: 12px;
+    cursor: pointer;
   }
-  #banner.show { opacity: 1; }
-  #banner.success { background: rgba(46, 204, 113, 0.96); color: #06210f; }
-  #banner.failure { background: rgba(255, 107, 107, 0.96); color: #2b0b0b; }
-  #banner .icon { font-size: 72px; line-height: 1; }
-  #banner .code { font-size: 26px; font-weight: 700; word-break: break-all; }
-  #banner .sub { font-size: 15px; opacity: 0.85; }
 
-  #hidden-file-reader {
-    position: absolute;
-    top: -9999px;
-    left: -9999px;
-    width: 640px;
-    height: 480px;
-    overflow: hidden;
+  ul#pastBatches {
+    list-style: none;
+    padding: 0;
+    margin: 8px 0 0;
   }
+  ul#pastBatches li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 8px;
+    font-size: 14px;
+  }
+  ul#pastBatches li .info { color: var(--muted); font-size: 12px; }
+  ul#pastBatches li .actions { display: flex; gap: 6px; }
+  ul#pastBatches li button { flex: none; padding: 8px 12px; font-size: 13px; }
+
+  #version { text-align: center; color: var(--muted); font-size: 11px; margin-top: 20px; opacity: 0.6; }
 </style>
 </head>
 <body>
-  <h1>Barcode → Excel</h1>
+  <h1>📦 Label Photo Batcher</h1>
 
   <div id="videoWrap">
     <video id="preview" autoplay muted playsinline></video>
-    <div id="guideBox"></div>
   </div>
   <div class="status" id="status">Tap "Start Camera" to begin</div>
 
@@ -156,126 +150,248 @@
     <button class="primary" id="startBtn">📷 Start Camera</button>
   </div>
   <div class="row">
-    <button class="capture" id="captureBtn" disabled>📸 Capture &amp; Decode</button>
+    <button class="capture" id="captureBtn" disabled>📸 Take Photo</button>
   </div>
   <div class="row">
-    <button class="primary" id="downloadBtn">⬇️ Download .xlsx</button>
-    <button id="refreshBtn">🔄 Refresh list</button>
-  </div>
-  <div class="row">
-    <button id="updateBtn">🔁 Check for Update</button>
+    <button id="importBtn">🖼️ Import from Gallery</button>
+    <input type="file" id="importInput" accept="image/*" multiple>
   </div>
 
-  <div id="count">0 entries</div>
-  <ul id="log"></ul>
+  <div class="batchHeader">
+    <span class="label" id="batchLabel">Batch #1</span>
+    <span class="count" id="batchCount">0 / 20</span>
+  </div>
+  <div class="progressBar"><div class="fill" id="batchFill" style="width:0%"></div></div>
+  <div id="photoGrid"></div>
+
+  <div class="row">
+    <button class="primary" id="downloadCurrentBtn" disabled>⬇️ Download Current Batch (.zip)</button>
+  </div>
+
+  <h2>Previous Batches</h2>
+  <ul id="pastBatches"></ul>
+  <div id="noPastBatches" class="status">No completed batches yet</div>
+
   <div id="version"></div>
-  <div id="hidden-file-reader"></div>
 
-  <div id="banner">
-    <div class="icon" id="bannerIcon"></div>
-    <div class="code" id="bannerCode"></div>
-    <div class="sub" id="bannerSub"></div>
-  </div>
-
-<script src="config.js"></script>
 <script>
-  // Bump this string whenever the app is updated — makes it easy to confirm
-  // you're looking at the latest deployed version.
-  const APP_VERSION = '2026-07-14.5';
+  const APP_VERSION = '2026-08-31.1';
+  document.getElementById('version').textContent = 'Version ' + APP_VERSION;
 
+  const BATCH_SIZE = 20;
   const statusEl = document.getElementById('status');
-  const logEl = document.getElementById('log');
-  const countEl = document.getElementById('count');
-  const versionEl = document.getElementById('version');
-  versionEl.textContent = 'Version ' + APP_VERSION;
-
-  window.addEventListener('error', (e) => {
-    if (statusEl) {
-      statusEl.textContent = 'Script error: ' + e.message;
-      statusEl.className = 'status error';
-    }
-  });
-
-  let supabaseClient;
-  try {
-    if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_ANON_KEY === 'undefined') {
-      throw new Error('config.js did not define SUPABASE_URL / SUPABASE_ANON_KEY');
-    }
-    if (!window.supabase) {
-      throw new Error('Supabase library failed to load (check network/CDN access)');
-    }
-    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-  } catch (e) {
-    statusEl.textContent = 'Setup error: ' + e.message;
-    statusEl.className = 'status error';
-    throw e;
-  }
-
-  const TABLE = 'scanner_scans';
-  let entries = []; // [{id, code}]
+  const videoEl = document.getElementById('preview');
+  const startBtn = document.getElementById('startBtn');
+  const captureBtn = document.getElementById('captureBtn');
+  const importBtn = document.getElementById('importBtn');
+  const importInput = document.getElementById('importInput');
+  const photoGridEl = document.getElementById('photoGrid');
+  const batchLabelEl = document.getElementById('batchLabel');
+  const batchCountEl = document.getElementById('batchCount');
+  const batchFillEl = document.getElementById('batchFill');
+  const downloadCurrentBtn = document.getElementById('downloadCurrentBtn');
+  const pastBatchesEl = document.getElementById('pastBatches');
+  const noPastBatchesEl = document.getElementById('noPastBatches');
 
   function setStatus(msg, cls) {
     statusEl.textContent = msg;
     statusEl.className = 'status' + (cls ? ' ' + cls : '');
   }
 
-  function render() {
-    logEl.innerHTML = '';
-    entries.slice().reverse().forEach(row => {
-      const li = document.createElement('li');
-      li.innerHTML = `<span>${row.code}</span><span class="del" data-id="${row.id}">✕</span>`;
-      logEl.appendChild(li);
+  // ---------------- IndexedDB storage ----------------
+  let db;
+
+  function openDb() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('labelBatcher', 1);
+      req.onupgradeneeded = (e) => {
+        const _db = e.target.result;
+        const store = _db.createObjectStore('photos', { keyPath: 'id', autoIncrement: true });
+        store.createIndex('batchNumber', 'batchNumber', { unique: false });
+      };
+      req.onsuccess = (e) => resolve(e.target.result);
+      req.onerror = (e) => reject(e.target.error);
     });
-    countEl.textContent = entries.length + ' entries';
   }
 
-  async function loadEntries() {
-    const { data, error } = await supabaseClient
-      .from(TABLE)
-      .select('id, code, created_at')
-      .order('created_at', { ascending: true });
-    if (error) {
-      setStatus('Load error: ' + error.message, 'error');
-      return;
-    }
-    entries = data;
-    render();
+  function addPhoto(blob, batchNumber) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('photos', 'readwrite');
+      const store = tx.objectStore('photos');
+      const req = store.add({ blob, batchNumber, createdAt: Date.now() });
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = (e) => reject(e.target.error);
+    });
   }
 
-  logEl.addEventListener('click', async (e) => {
-    if (e.target.classList.contains('del')) {
-      const id = e.target.dataset.id;
-      const { error } = await supabaseClient.from(TABLE).delete().eq('id', id);
-      if (error) { setStatus('Delete failed: ' + error.message, 'error'); return; }
-      entries = entries.filter(r => String(r.id) !== String(id));
-      render();
+  function deletePhoto(id) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('photos', 'readwrite');
+      tx.objectStore('photos').delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = (e) => reject(e.target.error);
+    });
+  }
+
+  function getPhotosByBatch(batchNumber) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('photos', 'readonly');
+      const idx = tx.objectStore('photos').index('batchNumber');
+      const req = idx.getAll(IDBKeyRange.only(batchNumber));
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = (e) => reject(e.target.error);
+    });
+  }
+
+  function getAllPhotos() {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('photos', 'readonly');
+      const req = tx.objectStore('photos').getAll();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = (e) => reject(e.target.error);
+    });
+  }
+
+  // ---------------- App state ----------------
+  let currentBatchNumber = parseInt(localStorage.getItem('currentBatchNumber') || '1', 10);
+  let currentBatchPhotos = []; // [{id, blob}]
+
+  function setCurrentBatchNumber(n) {
+    currentBatchNumber = n;
+    localStorage.setItem('currentBatchNumber', String(n));
+  }
+
+  async function refreshCurrentBatch() {
+    currentBatchPhotos = await getPhotosByBatch(currentBatchNumber);
+    renderCurrentBatch();
+  }
+
+  function renderCurrentBatch() {
+    batchLabelEl.textContent = `Batch #${currentBatchNumber}`;
+    batchCountEl.textContent = `${currentBatchPhotos.length} / ${BATCH_SIZE}`;
+    batchFillEl.style.width = Math.min(100, (currentBatchPhotos.length / BATCH_SIZE) * 100) + '%';
+    downloadCurrentBtn.disabled = currentBatchPhotos.length === 0;
+
+    photoGridEl.innerHTML = '';
+    currentBatchPhotos.forEach(p => {
+      const url = URL.createObjectURL(p.blob);
+      const div = document.createElement('div');
+      div.className = 'thumb';
+      div.innerHTML = `<img src="${url}"><div class="thumbDel" data-id="${p.id}">✕</div>`;
+      photoGridEl.appendChild(div);
+    });
+  }
+
+  photoGridEl.addEventListener('click', async (e) => {
+    if (e.target.classList.contains('thumbDel')) {
+      const id = parseInt(e.target.dataset.id, 10);
+      await deletePhoto(id);
+      await refreshCurrentBatch();
     }
   });
 
-  document.getElementById('refreshBtn').addEventListener('click', loadEntries);
+  async function renderPastBatches() {
+    const all = await getAllPhotos();
+    const byBatch = {};
+    all.forEach(p => {
+      if (p.batchNumber === currentBatchNumber) return; // shown above already
+      (byBatch[p.batchNumber] = byBatch[p.batchNumber] || []).push(p);
+    });
 
-  // ---- Big success/failure banner ----
-  const bannerEl = document.getElementById('banner');
-  const bannerIcon = document.getElementById('bannerIcon');
-  const bannerCode = document.getElementById('bannerCode');
-  const bannerSub = document.getElementById('bannerSub');
-  let bannerTimeout;
+    const batchNumbers = Object.keys(byBatch).map(Number).sort((a, b) => b - a);
+    pastBatchesEl.innerHTML = '';
+    noPastBatchesEl.style.display = batchNumbers.length === 0 ? 'block' : 'none';
 
-  function showBanner(success, mainText, subText) {
-    clearTimeout(bannerTimeout);
-    bannerEl.className = 'banner show ' + (success ? 'success' : 'failure');
-    bannerIcon.textContent = success ? '✅' : '⚠️';
-    bannerCode.textContent = mainText;
-    bannerSub.textContent = subText || '';
-    bannerTimeout = setTimeout(() => {
-      bannerEl.classList.remove('show');
-    }, success ? 1400 : 1800);
+    batchNumbers.forEach(n => {
+      const photos = byBatch[n];
+      const li = document.createElement('li');
+      li.innerHTML = `
+        <div>
+          <div>Batch #${n}</div>
+          <div class="info">${photos.length} photo${photos.length === 1 ? '' : 's'}</div>
+        </div>
+        <div class="actions">
+          <button data-action="download" data-batch="${n}">⬇️ Zip</button>
+          <button data-action="delete" data-batch="${n}">🗑️</button>
+        </div>`;
+      pastBatchesEl.appendChild(li);
+    });
   }
 
-  // ---- Camera preview (no continuous scanning) ----
-  const videoEl = document.getElementById('preview');
-  const startBtn = document.getElementById('startBtn');
-  const captureBtn = document.getElementById('captureBtn');
+  pastBatchesEl.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const batchNumber = parseInt(btn.dataset.batch, 10);
+    if (btn.dataset.action === 'download') {
+      await downloadBatchZip(batchNumber);
+    } else if (btn.dataset.action === 'delete') {
+      if (confirm(`Delete Batch #${batchNumber} and all its photos? This can't be undone.`)) {
+        const photos = await getPhotosByBatch(batchNumber);
+        for (const p of photos) await deletePhoto(p.id);
+        await renderPastBatches();
+      }
+    }
+  });
+
+  async function downloadBatchZip(batchNumber) {
+    const photos = batchNumber === currentBatchNumber
+      ? currentBatchPhotos
+      : await getPhotosByBatch(batchNumber);
+
+    if (photos.length === 0) return;
+
+    setStatus(`Zipping Batch #${batchNumber}…`);
+    const zip = new JSZip();
+    photos.forEach((p, i) => {
+      const num = String(i + 1).padStart(2, '0');
+      zip.file(`batch-${batchNumber}-label-${num}.jpg`, p.blob);
+    });
+    const content = await zip.generateAsync({ type: 'blob' });
+
+    const url = URL.createObjectURL(content);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `batch-${batchNumber}-labels.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+    setStatus(`Downloaded Batch #${batchNumber}.zip`, 'good');
+  }
+
+  downloadCurrentBtn.addEventListener('click', () => downloadBatchZip(currentBatchNumber));
+
+  // ---------------- Adding photos (shared by camera + import) ----------------
+  async function resizeToBlob(source, maxWidth = 1600) {
+    const canvas = document.createElement('canvas');
+    let { width, height } = source;
+    if (width > maxWidth) {
+      height = height * (maxWidth / width);
+      width = maxWidth;
+    }
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d').drawImage(source, 0, 0, width, height);
+    return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  }
+
+  async function addPhotoToCurrentBatch(blob) {
+    await addPhoto(blob, currentBatchNumber);
+    const countNow = (await getPhotosByBatch(currentBatchNumber)).length;
+
+    if (countNow >= BATCH_SIZE) {
+      await refreshCurrentBatch();
+      await renderPastBatches();
+      setCurrentBatchNumber(currentBatchNumber + 1);
+      await refreshCurrentBatch();
+      setStatus(`Batch full — started Batch #${currentBatchNumber}`, 'good');
+    } else {
+      await refreshCurrentBatch();
+    }
+  }
+
+  // ---------------- Camera ----------------
   let stream = null;
 
   startBtn.addEventListener('click', async () => {
@@ -296,169 +412,63 @@
       });
       videoEl.srcObject = stream;
       captureBtn.disabled = false;
-      setStatus('Camera ready — line up the barcode and tap Capture');
+      setStatus('Camera ready — tap Take Photo for each label');
     } catch (err) {
       setStatus('Camera error: ' + (err.message || err), 'error');
     }
-  });
-
-  // A hidden Html5Qrcode instance used purely for decoding a still image,
-  // never attached to the live camera stream.
-  const fileScanner = new Html5Qrcode("hidden-file-reader", {
-    formatsToSupport: [
-      Html5QrcodeSupportedFormats.QR_CODE,
-      Html5QrcodeSupportedFormats.CODE_128,
-      Html5QrcodeSupportedFormats.CODE_39,
-      Html5QrcodeSupportedFormats.CODE_93,
-      Html5QrcodeSupportedFormats.CODABAR,
-      Html5QrcodeSupportedFormats.EAN_13,
-      Html5QrcodeSupportedFormats.EAN_8,
-      Html5QrcodeSupportedFormats.ITF,
-      Html5QrcodeSupportedFormats.UPC_A,
-      Html5QrcodeSupportedFormats.UPC_E,
-      Html5QrcodeSupportedFormats.UPC_EAN_EXTENSION,
-      Html5QrcodeSupportedFormats.DATA_MATRIX,
-      Html5QrcodeSupportedFormats.PDF_417
-    ],
-    verbose: false
   });
 
   captureBtn.addEventListener('click', async () => {
     if (!stream) return;
     captureBtn.disabled = true;
 
-    // Give autofocus a moment to settle before grabbing frames — this alone
-    // fixes a lot of blurry-capture failures.
-    setStatus('Focusing…');
-    await new Promise(r => setTimeout(r, 350));
+    const canvas = document.createElement('canvas');
+    canvas.width = videoEl.videoWidth;
+    canvas.height = videoEl.videoHeight;
+    canvas.getContext('2d').drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+    const blob = await resizeToBlob(canvas);
 
-    const MAX_ATTEMPTS = 4;
-    let decoded = null;
-
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS && !decoded; attempt++) {
-      setStatus(`Decoding (attempt ${attempt}/${MAX_ATTEMPTS})…`);
-      decoded = await tryDecodeFrame();
-      if (!decoded && attempt < MAX_ATTEMPTS) {
-        await new Promise(r => setTimeout(r, 250));
-      }
-    }
-
-    if (decoded) {
-      const { data, error } = await supabaseClient
-        .from(TABLE)
-        .insert({ code: decoded })
-        .select()
-        .single();
-
-      if (error) {
-        showBanner(false, 'Save failed', error.message);
-      } else {
-        entries.push(data);
-        render();
-        showBanner(true, decoded, 'Added to spreadsheet');
-      }
-    } else {
-      showBanner(false, 'No barcode detected', 'Align it inside the box, get closer, and hold steady');
-    }
-
-    setStatus('Camera ready — line up the barcode and tap Capture');
+    await addPhotoToCurrentBatch(blob);
+    setStatus('Photo added — tap Take Photo for the next label', 'good');
     captureBtn.disabled = false;
   });
 
-  // Grabs one frame, tries a tight upscaled crop (matching the on-screen
-  // guide box) first since that reads far more reliably, then falls back to
-  // the full frame. Returns decoded text or null. Nothing is ever saved to
-  // disk — canvases and blobs here only ever live in memory for this call.
-  async function tryDecodeFrame() {
-    const fullCanvas = document.createElement('canvas');
-    fullCanvas.width = videoEl.videoWidth;
-    fullCanvas.height = videoEl.videoHeight;
-    const fullCtx = fullCanvas.getContext('2d');
-    fullCtx.drawImage(videoEl, 0, 0, fullCanvas.width, fullCanvas.height);
+  // ---------------- Gallery import ----------------
+  importBtn.addEventListener('click', () => importInput.click());
 
-    // Crop to the same proportions as the visible guide box (80% wide,
-    // 40% tall, centered), then upscale 2x — a tighter, larger image of
-    // just the barcode decodes far more reliably than the full frame.
-    const cropW = fullCanvas.width * 0.8;
-    const cropH = fullCanvas.height * 0.4;
-    const cropX = (fullCanvas.width - cropW) / 2;
-    const cropY = (fullCanvas.height - cropH) / 2;
+  importInput.addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
-    const cropCanvas = document.createElement('canvas');
-    cropCanvas.width = cropW * 2;
-    cropCanvas.height = cropH * 2;
-    const cropCtx = cropCanvas.getContext('2d');
-    cropCtx.imageSmoothingEnabled = true;
-    cropCtx.drawImage(
-      fullCanvas,
-      cropX, cropY, cropW, cropH,
-      0, 0, cropCanvas.width, cropCanvas.height
-    );
+    setStatus(`Importing ${files.length} photo(s)…`);
+    for (const file of files) {
+      const img = await loadImage(file);
+      const blob = await resizeToBlob(img);
+      await addPhotoToCurrentBatch(blob);
+    }
+    setStatus(`Imported ${files.length} photo(s)`, 'good');
+    importInput.value = '';
+  });
 
-    // Try the cropped/zoomed version first.
-    let result = await decodeCanvas(cropCanvas);
-    if (result) return result;
-
-    // Fall back to the full frame in case the code wasn't inside the guide.
-    result = await decodeCanvas(fullCanvas);
-    return result;
-  }
-
-  function decodeCanvas(canvas) {
-    return new Promise((resolve) => {
-      canvas.toBlob(async (blob) => {
-        if (!blob) { resolve(null); return; }
-        const file = new File([blob], 'capture.png', { type: 'image/png' });
-        try {
-          const result = await fileScanner.scanFileV2(file, false);
-          resolve(result.decodedText);
-        } catch (e) {
-          resolve(null);
-        }
-      }, 'image/png');
+  function loadImage(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
     });
   }
 
-  document.getElementById('downloadBtn').addEventListener('click', () => {
-    const ws = XLSX.utils.aoa_to_sheet(entries.map(r => [r.code]));
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Barcodes');
-    XLSX.writeFile(wb, 'barcodes.xlsx');
-  });
-
-  document.getElementById('updateBtn').addEventListener('click', async () => {
-    setStatus('Checking for update…');
+  // ---------------- Init ----------------
+  (async function init() {
     try {
-      const bustUrl = location.pathname + '?_=' + Date.now();
-      const res = await fetch(bustUrl, { cache: 'no-store' });
-      const html = await res.text();
-      const match = html.match(/const APP_VERSION = '([^']+)'/);
-      const liveVersion = match ? match[1] : null;
-
-      if (!liveVersion) {
-        setStatus('Could not read version from live page.', 'error');
-        return;
-      }
-      if (liveVersion === APP_VERSION) {
-        setStatus('You already have the latest version (' + APP_VERSION + ').');
-        return;
-      }
-      setStatus('Update found (' + liveVersion + ') — reloading…');
-      setTimeout(() => {
-        window.location.href = bustUrl;
-      }, 800);
+      db = await openDb();
+      await refreshCurrentBatch();
+      await renderPastBatches();
     } catch (e) {
-      setStatus('Update check failed: ' + e.message, 'error');
+      setStatus('Storage error: ' + e.message, 'error');
     }
-  });
-
-  loadEntries();
-
-  // Live updates if you scan from multiple devices/sessions
-  supabaseClient
-    .channel('scanner_scans-changes')
-    .on('postgres_changes', { event: '*', schema: 'public', table: TABLE }, loadEntries)
-    .subscribe();
+  })();
 </script>
 </body>
 </html>
