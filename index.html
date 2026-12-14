@@ -2,473 +2,126 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<meta http-equiv="Pragma" content="no-cache">
-<meta http-equiv="Expires" content="0">
-<title>Label Photo Batcher</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<style>
-  :root {
-    --bg: #0f1115;
-    --panel: #171a21;
-    --accent: #4f8cff;
-    --text: #eef1f6;
-    --muted: #9aa3b2;
-    --good: #2ecc71;
-    --bad: #ff6b6b;
-    --border: #2a2e38;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, Roboto, Segoe UI, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    padding: 16px;
-    max-width: 480px;
-    margin-inline: auto;
-  }
-  h1 { font-size: 20px; margin: 4px 0 16px; text-align: center; }
-  h2 { font-size: 15px; margin: 24px 0 8px; color: var(--muted); }
-  #videoWrap {
-    position: relative;
-    width: 100%;
-    border-radius: 12px;
-    overflow: hidden;
-    border: 1px solid var(--border);
-    background: #000;
-    aspect-ratio: 4 / 3;
-  }
-  video#preview { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .status {
-    text-align: center;
-    margin: 10px 0;
-    color: var(--muted);
-    font-size: 14px;
-    min-height: 20px;
-  }
-  .status.error { color: var(--bad); font-weight: 600; }
-  .status.good { color: var(--good); font-weight: 600; }
-  .row { display: flex; gap: 8px; margin: 10px 0; }
-  button {
-    flex: 1;
-    padding: 13px;
-    border: none;
-    border-radius: 10px;
-    font-size: 15px;
-    font-weight: 600;
-    cursor: pointer;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--border);
-  }
-  button.primary { background: var(--accent); color: white; border: none; }
-  button.capture { background: var(--good); color: #06210f; font-size: 17px; padding: 16px; }
-  button:active { opacity: 0.8; }
-  button:disabled { opacity: 0.4; cursor: not-allowed; }
-  input[type=file] { display: none; }
-
-  .batchHeader {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    margin-top: 20px;
-  }
-  .batchHeader .label { font-weight: 700; font-size: 15px; }
-  .batchHeader .count { color: var(--muted); font-size: 13px; }
-  .progressBar {
-    height: 6px;
-    border-radius: 3px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    overflow: hidden;
-    margin: 6px 0 12px;
-  }
-  .progressBar .fill { height: 100%; background: var(--accent); transition: width 0.2s; }
-
-  #photoGrid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
-  }
-  .thumb {
-    position: relative;
-    aspect-ratio: 1;
-    border-radius: 8px;
-    overflow: hidden;
-    border: 1px solid var(--border);
-  }
-  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .thumb .thumbDel {
-    position: absolute;
-    top: 3px;
-    right: 3px;
-    background: rgba(0,0,0,0.65);
-    color: white;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 12px;
-    cursor: pointer;
-  }
-
-  ul#pastBatches {
-    list-style: none;
-    padding: 0;
-    margin: 8px 0 0;
-  }
-  ul#pastBatches li {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    margin-bottom: 8px;
-    font-size: 14px;
-  }
-  ul#pastBatches li .info { color: var(--muted); font-size: 12px; }
-  ul#pastBatches li .actions { display: flex; gap: 6px; }
-  ul#pastBatches li button { flex: none; padding: 8px 12px; font-size: 13px; }
-
-  #version { text-align: center; color: var(--muted); font-size: 11px; margin-top: 20px; opacity: 0.6; }
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f1115">
+<title>PM Work Order Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>📦 Label Photo Batcher</h1>
+  <!-- ============ Not configured ============ -->
+  <section id="setupView" class="view hidden">
+    <h1>PM Work Order Tracker</h1>
+    <p class="card">This app isn't connected to Supabase yet. Fill in <code>config.js</code> with your project URL and public (anon) key. See the README for the steps.</p>
+  </section>
 
-  <div id="videoWrap">
-    <video id="preview" autoplay muted playsinline></video>
-  </div>
-  <div class="status" id="status">Tap "Start Camera" to begin</div>
+  <!-- ============ Sign in ============ -->
+  <section id="authView" class="view hidden">
+    <h1>PM Work Order Tracker</h1>
+    <div class="card">
+      <p>Sign in with your email. You'll get a login link. Open it on this device.</p>
+      <form id="emailForm">
+        <input type="email" id="emailInput" placeholder="you@example.com" required autocomplete="email">
+        <button class="primary" type="submit">Email me a login link</button>
+      </form>
+      <form id="codeForm" class="hidden">
+        <p class="muted">Check your email and tap the link. If the email shows a 6-digit code instead, enter it here:</p>
+        <input type="text" id="codeInput" inputmode="numeric" placeholder="123456" autocomplete="one-time-code">
+        <button type="submit">Sign in with code</button>
+      </form>
+      <p id="authMsg" class="msg"></p>
+    </div>
+  </section>
 
-  <div class="row">
-    <button class="primary" id="startBtn">📷 Start Camera</button>
-  </div>
-  <div class="row">
-    <button class="capture" id="captureBtn" disabled>📸 Take Photo</button>
-  </div>
-  <div class="row">
-    <button id="importBtn">🖼️ Import from Gallery</button>
-    <input type="file" id="importInput" accept="image/*" multiple>
-  </div>
+  <!-- ============ Main app ============ -->
+  <section id="mainView" class="view hidden">
+    <header>
+      <div class="topRow">
+        <select id="monthSelect" aria-label="Month"></select>
+        <span id="syncStatus" class="sync"></span>
+        <button id="menuBtn" class="icon" aria-label="Menu">☰</button>
+      </div>
+      <div id="menu" class="menu hidden">
+        <button id="importBtn">📥 Import this month's spreadsheet</button>
+        <button id="deleteMonthBtn">🗑️ Delete selected month</button>
+        <button id="signOutBtn">↩️ Sign out</button>
+        <input type="file" id="importInput" accept=".xlsx" hidden>
+      </div>
+      <div id="progress" class="progress">
+        <div class="bar"><div id="barClosed" class="seg closed"></div><div id="barFound" class="seg found"></div></div>
+        <div id="progressText" class="progressText"></div>
+      </div>
+      <nav class="tabs">
+        <button data-tab="scan" class="active">📷 Scan</button>
+        <button data-tab="list">📋 List</button>
+        <button data-tab="close">✅ Close out</button>
+      </nav>
+    </header>
 
-  <div class="batchHeader">
-    <span class="label" id="batchLabel">Batch #1</span>
-    <span class="count" id="batchCount">0 / 20</span>
-  </div>
-  <div class="progressBar"><div class="fill" id="batchFill" style="width:0%"></div></div>
-  <div id="photoGrid"></div>
+    <div id="emptyState" class="card hidden">
+      <p><b>No list loaded yet.</b></p>
+      <p>Open the menu (☰) and choose <b>Import this month's spreadsheet</b>. This is easiest on your PC. The phone picks the list up automatically.</p>
+    </div>
 
-  <div class="row">
-    <button class="primary" id="downloadCurrentBtn" disabled>⬇️ Download Current Batch (.zip)</button>
-  </div>
-
-  <h2>Previous Batches</h2>
-  <ul id="pastBatches"></ul>
-  <div id="noPastBatches" class="status">No completed batches yet</div>
-
-  <div id="version"></div>
-
-<script>
-  const APP_VERSION = '2026-08-31.1';
-  document.getElementById('version').textContent = 'Version ' + APP_VERSION;
-
-  const BATCH_SIZE = 20;
-  const statusEl = document.getElementById('status');
-  const videoEl = document.getElementById('preview');
-  const startBtn = document.getElementById('startBtn');
-  const captureBtn = document.getElementById('captureBtn');
-  const importBtn = document.getElementById('importBtn');
-  const importInput = document.getElementById('importInput');
-  const photoGridEl = document.getElementById('photoGrid');
-  const batchLabelEl = document.getElementById('batchLabel');
-  const batchCountEl = document.getElementById('batchCount');
-  const batchFillEl = document.getElementById('batchFill');
-  const downloadCurrentBtn = document.getElementById('downloadCurrentBtn');
-  const pastBatchesEl = document.getElementById('pastBatches');
-  const noPastBatchesEl = document.getElementById('noPastBatches');
-
-  function setStatus(msg, cls) {
-    statusEl.textContent = msg;
-    statusEl.className = 'status' + (cls ? ' ' + cls : '');
-  }
-
-  // ---------------- IndexedDB storage ----------------
-  let db;
-
-  function openDb() {
-    return new Promise((resolve, reject) => {
-      const req = indexedDB.open('labelBatcher', 1);
-      req.onupgradeneeded = (e) => {
-        const _db = e.target.result;
-        const store = _db.createObjectStore('photos', { keyPath: 'id', autoIncrement: true });
-        store.createIndex('batchNumber', 'batchNumber', { unique: false });
-      };
-      req.onsuccess = (e) => resolve(e.target.result);
-      req.onerror = (e) => reject(e.target.error);
-    });
-  }
-
-  function addPhoto(blob, batchNumber) {
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('photos', 'readwrite');
-      const store = tx.objectStore('photos');
-      const req = store.add({ blob, batchNumber, createdAt: Date.now() });
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = (e) => reject(e.target.error);
-    });
-  }
-
-  function deletePhoto(id) {
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('photos', 'readwrite');
-      tx.objectStore('photos').delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = (e) => reject(e.target.error);
-    });
-  }
-
-  function getPhotosByBatch(batchNumber) {
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('photos', 'readonly');
-      const idx = tx.objectStore('photos').index('batchNumber');
-      const req = idx.getAll(IDBKeyRange.only(batchNumber));
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = (e) => reject(e.target.error);
-    });
-  }
-
-  function getAllPhotos() {
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('photos', 'readonly');
-      const req = tx.objectStore('photos').getAll();
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = (e) => reject(e.target.error);
-    });
-  }
-
-  // ---------------- App state ----------------
-  let currentBatchNumber = parseInt(localStorage.getItem('currentBatchNumber') || '1', 10);
-  let currentBatchPhotos = []; // [{id, blob}]
-
-  function setCurrentBatchNumber(n) {
-    currentBatchNumber = n;
-    localStorage.setItem('currentBatchNumber', String(n));
-  }
-
-  async function refreshCurrentBatch() {
-    currentBatchPhotos = await getPhotosByBatch(currentBatchNumber);
-    renderCurrentBatch();
-  }
-
-  function renderCurrentBatch() {
-    batchLabelEl.textContent = `Batch #${currentBatchNumber}`;
-    batchCountEl.textContent = `${currentBatchPhotos.length} / ${BATCH_SIZE}`;
-    batchFillEl.style.width = Math.min(100, (currentBatchPhotos.length / BATCH_SIZE) * 100) + '%';
-    downloadCurrentBtn.disabled = currentBatchPhotos.length === 0;
-
-    photoGridEl.innerHTML = '';
-    currentBatchPhotos.forEach(p => {
-      const url = URL.createObjectURL(p.blob);
-      const div = document.createElement('div');
-      div.className = 'thumb';
-      div.innerHTML = `<img src="${url}"><div class="thumbDel" data-id="${p.id}">✕</div>`;
-      photoGridEl.appendChild(div);
-    });
-  }
-
-  photoGridEl.addEventListener('click', async (e) => {
-    if (e.target.classList.contains('thumbDel')) {
-      const id = parseInt(e.target.dataset.id, 10);
-      await deletePhoto(id);
-      await refreshCurrentBatch();
-    }
-  });
-
-  async function renderPastBatches() {
-    const all = await getAllPhotos();
-    const byBatch = {};
-    all.forEach(p => {
-      if (p.batchNumber === currentBatchNumber) return; // shown above already
-      (byBatch[p.batchNumber] = byBatch[p.batchNumber] || []).push(p);
-    });
-
-    const batchNumbers = Object.keys(byBatch).map(Number).sort((a, b) => b - a);
-    pastBatchesEl.innerHTML = '';
-    noPastBatchesEl.style.display = batchNumbers.length === 0 ? 'block' : 'none';
-
-    batchNumbers.forEach(n => {
-      const photos = byBatch[n];
-      const li = document.createElement('li');
-      li.innerHTML = `
-        <div>
-          <div>Batch #${n}</div>
-          <div class="info">${photos.length} photo${photos.length === 1 ? '' : 's'}</div>
+    <!-- Scan tab -->
+    <div id="tab-scan" class="tab">
+      <div id="videoWrap">
+        <video id="video" autoplay muted playsinline></video>
+        <div id="guide"></div>
+        <div id="camControls" class="hidden">
+          <button id="torchBtn" class="hidden" aria-label="Flashlight">🔦</button>
+          <input id="zoomSlider" class="hidden" type="range" aria-label="Zoom">
         </div>
-        <div class="actions">
-          <button data-action="download" data-batch="${n}">⬇️ Zip</button>
-          <button data-action="delete" data-batch="${n}">🗑️</button>
-        </div>`;
-      pastBatchesEl.appendChild(li);
-    });
-  }
+      </div>
+      <div class="row">
+        <button id="camBtn" class="primary">📷 Start scanning</button>
+      </div>
+      <div id="scanResult" class="result hidden"></div>
 
-  pastBatchesEl.addEventListener('click', async (e) => {
-    const btn = e.target.closest('button');
-    if (!btn) return;
-    const batchNumber = parseInt(btn.dataset.batch, 10);
-    if (btn.dataset.action === 'download') {
-      await downloadBatchZip(batchNumber);
-    } else if (btn.dataset.action === 'delete') {
-      if (confirm(`Delete Batch #${batchNumber} and all its photos? This can't be undone.`)) {
-        const photos = await getPhotosByBatch(batchNumber);
-        for (const p of photos) await deletePhoto(p.id);
-        await renderPastBatches();
-      }
-    }
-  });
+      <h2>Can't scan it? Search</h2>
+      <input type="search" id="manualSearch" placeholder="Control #, WO #, serial, model…" autocomplete="off">
+      <div id="manualResults"></div>
 
-  async function downloadBatchZip(batchNumber) {
-    const photos = batchNumber === currentBatchNumber
-      ? currentBatchPhotos
-      : await getPhotosByBatch(batchNumber);
+      <div id="unmatchedWrap" class="hidden">
+        <h2>Scanned, not on this list</h2>
+        <ul id="unmatchedList" class="plain"></ul>
+      </div>
+    </div>
 
-    if (photos.length === 0) return;
+    <!-- List tab -->
+    <div id="tab-list" class="tab hidden">
+      <div class="chips" id="listFilter">
+        <button data-f="remaining" class="active">Remaining</button>
+        <button data-f="found">Found</button>
+        <button data-f="all">All</button>
+      </div>
+      <input type="search" id="listSearch" placeholder="Filter…" autocomplete="off">
+      <div id="deptList"></div>
+    </div>
 
-    setStatus(`Zipping Batch #${batchNumber}…`);
-    const zip = new JSZip();
-    photos.forEach((p, i) => {
-      const num = String(i + 1).padStart(2, '0');
-      zip.file(`batch-${batchNumber}-label-${num}.jpg`, p.blob);
-    });
-    const content = await zip.generateAsync({ type: 'blob' });
+    <!-- Close-out tab -->
+    <div id="tab-close" class="tab hidden">
+      <p class="muted small">Tap a WO # to copy it. Paste it into your program, then tap <b>Closed</b>.</p>
+      <h2 id="toCloseHead"></h2>
+      <div id="toCloseList"></div>
+      <details id="notFoundDetails">
+        <summary id="notFoundHead"></summary>
+        <p class="muted small">These units were never found. Close them at month end the same way.</p>
+        <div id="notFoundList"></div>
+      </details>
+      <details>
+        <summary id="closedHead"></summary>
+        <div id="closedList"></div>
+      </details>
+    </div>
+  </section>
 
-    const url = URL.createObjectURL(content);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `batch-${batchNumber}-labels.zip`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  <div id="toast" class="toast hidden"></div>
+  <div id="version" class="version"></div>
 
-    setStatus(`Downloaded Batch #${batchNumber}.zip`, 'good');
-  }
-
-  downloadCurrentBtn.addEventListener('click', () => downloadBatchZip(currentBatchNumber));
-
-  // ---------------- Adding photos (shared by camera + import) ----------------
-  async function resizeToBlob(source, maxWidth = 1600) {
-    const canvas = document.createElement('canvas');
-    let { width, height } = source;
-    if (width > maxWidth) {
-      height = height * (maxWidth / width);
-      width = maxWidth;
-    }
-    canvas.width = width;
-    canvas.height = height;
-    canvas.getContext('2d').drawImage(source, 0, 0, width, height);
-    return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
-  }
-
-  async function addPhotoToCurrentBatch(blob) {
-    await addPhoto(blob, currentBatchNumber);
-    const countNow = (await getPhotosByBatch(currentBatchNumber)).length;
-
-    if (countNow >= BATCH_SIZE) {
-      await refreshCurrentBatch();
-      await renderPastBatches();
-      setCurrentBatchNumber(currentBatchNumber + 1);
-      await refreshCurrentBatch();
-      setStatus(`Batch full — started Batch #${currentBatchNumber}`, 'good');
-    } else {
-      await refreshCurrentBatch();
-    }
-  }
-
-  // ---------------- Camera ----------------
-  let stream = null;
-
-  startBtn.addEventListener('click', async () => {
-    if (!window.isSecureContext) {
-      setStatus('Camera blocked: page is not served over HTTPS.', 'error');
-      return;
-    }
-    setStatus('Requesting camera permission…');
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: "environment",
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-          advanced: [{ focusMode: "continuous" }]
-        },
-        audio: false
-      });
-      videoEl.srcObject = stream;
-      captureBtn.disabled = false;
-      setStatus('Camera ready — tap Take Photo for each label');
-    } catch (err) {
-      setStatus('Camera error: ' + (err.message || err), 'error');
-    }
-  });
-
-  captureBtn.addEventListener('click', async () => {
-    if (!stream) return;
-    captureBtn.disabled = true;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = videoEl.videoWidth;
-    canvas.height = videoEl.videoHeight;
-    canvas.getContext('2d').drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-    const blob = await resizeToBlob(canvas);
-
-    await addPhotoToCurrentBatch(blob);
-    setStatus('Photo added — tap Take Photo for the next label', 'good');
-    captureBtn.disabled = false;
-  });
-
-  // ---------------- Gallery import ----------------
-  importBtn.addEventListener('click', () => importInput.click());
-
-  importInput.addEventListener('change', async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    setStatus(`Importing ${files.length} photo(s)…`);
-    for (const file of files) {
-      const img = await loadImage(file);
-      const blob = await resizeToBlob(img);
-      await addPhotoToCurrentBatch(blob);
-    }
-    setStatus(`Imported ${files.length} photo(s)`, 'good');
-    importInput.value = '';
-  });
-
-  function loadImage(file) {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = reject;
-      img.src = URL.createObjectURL(file);
-    });
-  }
-
-  // ---------------- Init ----------------
-  (async function init() {
-    try {
-      db = await openDb();
-      await refreshCurrentBatch();
-      await renderPastBatches();
-    } catch (e) {
-      setStatus('Storage error: ' + e.message, 'error');
-    }
-  })();
-</script>
+<script src="config.js"></script>
+<script src="lib/supabase.js"></script>
+<script src="lib/read-excel-file.min.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

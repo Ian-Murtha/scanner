@@ -1,0 +1,78 @@
+# PM Work Order Tracker
+
+Scan equipment control-number barcodes on your phone to mark each month's PM
+work orders **found**, then close them out on your PC by tapping each WO # to
+copy it. Phone and PC stay in sync through Supabase. No photos are taken or
+stored.
+
+**How a work order moves:** Open → **Found** (scanned on the phone) →
+**Closed** (entered in the work order system, ticked on the PC). Units that
+are never found are closed at month end from the *Not found* list.
+
+---
+
+## One-time setup (about 10 minutes)
+
+### 1. Supabase: create the tables
+1. Open your Supabase project → **SQL Editor** → **New query**.
+2. Paste in all of `supabase_setup.sql` and click **Run**.
+
+This creates the `months` and `work_orders` tables and locks them so only
+your signed-in account can read or change them.
+
+### 2. Supabase: create your login
+1. **Authentication → Users → Add user → Create new user**. Enter your
+   email and any password (you won't use it), and tick **Auto Confirm User**.
+2. **Authentication → Sign In / Providers**: make sure **Email** is enabled,
+   then turn **off** "Allow new users to sign up". Only you can log in.
+3. **Authentication → URL Configuration**: set **Site URL** to your GitHub
+   Pages address (step 4), e.g. `https://ian-murtha.github.io/scanner/`, and
+   add the same address under **Redirect URLs**.
+4. *(Optional)* **Authentication → Emails → Magic Link**: add `{{ .Token }}`
+   to the template so the email also shows a 6-digit code you can type in.
+
+### 3. Connect the app
+**Project Settings → API** (or the **Connect** button): copy the
+**Project URL** and the **anon / public** key into `config.js`. Never use
+the `service_role` / secret key.
+
+### 4. GitHub Pages
+Repo **Settings → Pages → Deploy from a branch → `main` / (root)**. The site
+appears at `https://<your-username>.github.io/scanner/`.
+
+Don't commit the monthly spreadsheets to this repo (a free Pages repo is
+public). `.gitignore` already excludes `.xlsx` files. You load them through
+the app instead, which stores them only in your Supabase project.
+
+---
+
+## Monthly use
+
+1. **On the PC**, open the site and sign in. **☰ → Import this month's
+   spreadsheet**, pick the .xlsx, and confirm the name (e.g. `DEC 2026`).
+   The app finds the *Work Order #* and *Control #* columns by their headings.
+2. **On the phone**, open the site (tip: Chrome menu → *Add to Home
+   screen*). The month's list appears automatically.
+3. **Scan tab → Start scanning.** Put the barcode inside the white box.
+   - Green ✓ and a high beep: found (every WO for that unit is marked).
+   - Blue: already found.
+   - Yellow and a low beep: not on this month's list. The value read is shown.
+   - Use 🔦 for dark spots and the slider to zoom instead of moving closer.
+   - Barcode won't read? Type part of the control # in **Search** and tap
+     **Found**.
+4. **List tab** shows Remaining / Found by department, with counts.
+5. **Close out tab (on the PC):** tap a WO # to copy it, paste it into the
+   work order system, tap **✓ Closed**. The next WO gets the focus. At month
+   end, open **Not found** and close those the same way.
+6. Updating a month: importing the same name again adds new WOs and keeps all
+   found/closed marks.
+
+**No signal?** Scans and ticks are saved on the device and sync when you're
+back online (the top bar shows how many are waiting).
+
+## Files
+- `index.html`, `style.css`, `app.js` – the app
+- `config.js` – your Supabase URL and public key
+- `supabase_setup.sql` – database setup
+- `sw.js`, `manifest.webmanifest`, `icons/` – offline support and home-screen icon
+- `lib/` – bundled libraries (Supabase client, .xlsx reader); licenses in `lib/LICENSES.txt`
