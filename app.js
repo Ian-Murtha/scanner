@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = '2026-12-14.1';
+const APP_VERSION = '2026-12-15.1';
 const $ = (id) => document.getElementById(id);
 $('version').textContent = 'Version ' + APP_VERSION;
 
@@ -220,75 +220,141 @@ function cellText(v) {
   return String(v).trim();
 }
 
+// Reads the first sheet whose FIRST ROW has a "Work Order #" column.
+// The file name doesn't matter.
 async function parseWorkbook(file) {
-  let result = await readXlsxFile(file);
+  const result = await readXlsxFile(file);
   // Newer versions return [{sheet, data}], older ones return rows directly.
   const sheets = Array.isArray(result[0]?.data) ? result.map((s) => s.data) : [result];
   for (const data of sheets) {
-    const headerIdx = data.slice(0, 15).findIndex((r) =>
-      r.some((c) => COLS.control_number.test(cellText(c))) && r.some((c) => COLS.wo_number.test(cellText(c))));
-    if (headerIdx < 0) continue;
-    const header = data[headerIdx].map(cellText);
+    const header = (data[0] || []).map(cellText);
+    if (!header.some((h) => COLS.wo_number.test(h))) continue;
     const col = {};
     for (const [field, re] of Object.entries(COLS)) {
       const i = header.findIndex((h, idx) => re.test(h) && !Object.values(col).includes(idx));
       if (i >= 0) col[field] = i;
     }
     const out = [];
-    for (const r of data.slice(headerIdx + 1)) {
+    const seen = new Set();
+    for (const r of data.slice(1)) {
       const wo = cellText(r[col.wo_number]);
-      if (!wo) continue;
+      if (!wo || seen.has(wo)) continue;
+      seen.add(wo);
       const rec = {};
       for (const [field, i] of Object.entries(col)) rec[field] = cellText(r[i]) || null;
       rec.wo_number = wo;
       out.push(rec);
     }
-    return out;
+    return { records: out, hasControl: col.control_number != null };
   }
-  throw new Error('Could not find the "Work Order #" and "Control #" columns in this file.');
+  throw new Error('The first row of the file needs a "Work Order #" column heading.');
 }
 
-function guessLabel(fileName) {
-  const m = /(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s_-]*(\d{2,4})/i.exec(fileName);
-  if (m) return m[1].toUpperCase() + ' ' + (m[2].length === 2 ? '20' + m[2] : m[2]);
-  return new Date().toLocaleString('en-US', { month: 'short', year: 'numeric' }).toUpperCase();
-}
-
-async function importFile(file) {
-  let records;
+async function readFileOrToast(file) {
   try {
-    records = await parseWorkbook(file);
+    const parsed = await parseWorkbook(file);
+    if (!parsed.records.length) throw new Error('No work orders found in that file.');
+    return parsed;
   } catch (e) {
     toast(e.message || 'Could not read that file.', true);
-    return;
+    return null;
   }
-  if (!records.length) { toast('No work orders found in that file.', true); return; }
+}
 
-  const label = (prompt(`Found ${records.length} work orders.\nName for this month's list:`, guessLabel(file.name)) || '').trim();
-  if (!label) return;
-
-  let month = months.find((m) => m.label.toLowerCase() === label.toLowerCase());
-  if (month) {
-    if (!confirm(`"${month.label}" already exists. Update it from this file?\nFound/closed marks are kept.`)) return;
-  } else {
-    const { data, error } = await sb.from('months').insert({ label, file_name: file.name }).select().single();
-    if (error) { toast('Import failed: ' + error.message, true); return; }
-    month = data;
-  }
-
-  const payload = records.map((r) => ({ ...r, month_id: month.id }));
+async function upsertRecords(monthIdForRows, records) {
+  const payload = records.map((r) => ({ ...r, month_id: monthIdForRows }));
   for (let i = 0; i < payload.length; i += 500) {
     const { error } = await sb.from('work_orders')
       .upsert(payload.slice(i, i + 500), { onConflict: 'month_id,wo_number' });
-    if (error) { toast('Import failed: ' + error.message, true); return; }
+    if (error) throw error;
   }
+}
 
+// New month: the full monthly PM list.
+async function importNewMonth(file) {
+  const parsed = await readFileOrToast(file);
+  if (!parsed) return;
+  if (!parsed.hasControl) {
+    toast('A new month\'s list also needs a "Control #" column in the first row.', true);
+    return;
+  }
+  const { records } = parsed;
+  const suggested = new Date().toLocaleString('en-US', { month: 'short', year: 'numeric' }).toUpperCase();
+  const label = (prompt(`Found ${records.length} work orders.\nName for this month's list:`, suggested) || '').trim();
+  if (!label) return;
+  if (months.some((m) => m.label.toLowerCase() === label.toLowerCase())) {
+    toast(`"${label}" already exists. To refresh it, use "Update from open-WO list".`, true);
+    return;
+  }
+  const { data: month, error } = await sb.from('months').insert({ label, file_name: file.name }).select().single();
+  if (error) { toast('Import failed: ' + error.message, true); return; }
+  try {
+    await upsertRecords(month.id, records);
+  } catch (e) {
+    toast('Import failed: ' + e.message, true);
+    return;
+  }
   monthId = month.id;
   lsSet('monthId', monthId);
   await loadMonths();
   await loadMonth(monthId);
   const units = new Set(records.map((r) => normKey(r.control_number))).size;
   toast(`Imported ${records.length} work orders (${units} units)`);
+}
+
+// Update: a current list of still-open WOs. Anything on this month's list
+// that isn't in it any more was closed by someone else.
+function listWos(list, max = 12) {
+  const nums = list.map((r) => r.wo_number);
+  return nums.slice(0, max).join(', ') + (nums.length > max ? `, … (+${nums.length - max} more)` : '');
+}
+
+async function updateFromOpenList(file) {
+  const month = months.find((m) => m.id === monthId);
+  if (!month) { toast('Select or import a month first.', true); return; }
+  const parsed = await readFileOrToast(file);
+  if (!parsed) return;
+  const { records } = parsed;
+  const inFile = new Set(records.map((r) => r.wo_number));
+  const current = [...rows.values()];
+  const known = new Set(current.map((r) => r.wo_number));
+
+  const overlap = records.filter((r) => known.has(r.wo_number)).length;
+  if (!overlap) {
+    toast(`None of the WOs in that file are on ${month.label}. Wrong file or wrong month selected?`, true);
+    return;
+  }
+  const closedElsewhere = current.filter((r) => !isClosed(r) && !inFile.has(r.wo_number));
+  const reopened = current.filter((r) => r.closed_via === 'others' && inFile.has(r.wo_number));
+  const added = records.filter((r) => !known.has(r.wo_number));
+  const openNow = current.filter((r) => !isClosed(r)).length;
+  const stillOpen = openNow - closedElsewhere.length;
+
+  if (!closedElsewhere.length && !reopened.length && !added.length) {
+    toast(`${month.label} is already up to date with that file.`);
+    return;
+  }
+  const lines = [`Update ${month.label} from this file?`, ''];
+  if (closedElsewhere.length) lines.push(`• ${closedElsewhere.length} WOs are no longer open and will be marked closed by someone else: ${listWos(closedElsewhere)}`);
+  if (reopened.length) lines.push(`• ${reopened.length} WOs marked closed by someone else are open again and will be reopened: ${listWos(reopened)}`);
+  if (added.length) lines.push(`• ${added.length} new WOs will be added: ${listWos(added)}`);
+  lines.push(`• ${stillOpen + reopened.length} still open`);
+  if (openNow && closedElsewhere.length > openNow / 2) {
+    lines.push('', `⚠️ WARNING: this would close ${closedElsewhere.length} of your ${openNow} open WOs. Make sure the file covers all of your PMs for this month, not just part of them.`);
+  }
+  if (!confirm(lines.join('\n'))) return;
+
+  try {
+    if (added.length) await upsertRecords(month.id, added);
+  } catch (e) {
+    toast('Update failed: ' + e.message, true);
+    return;
+  }
+  const now = nowIso();
+  if (closedElsewhere.length) updateRows(closedElsewhere, { closed_at: now, closed_via: 'others' });
+  if (reopened.length) updateRows(reopened, { closed_at: null, closed_via: null });
+  if (added.length) await loadMonth(monthId, true);
+  toast(`Updated ${month.label}: ${closedElsewhere.length} closed by others, ${added.length} added`);
 }
 
 // ===================================================================
@@ -325,7 +391,7 @@ function renderProgress() {
 
 function itemHtml(r, mode) {
   const status = isClosed(r) ? 'closed' : isFound(r) ? 'found' : '';
-  const pill = isClosed(r) ? '<span class="pill closed">CLOSED</span>' : isFound(r) ? '<span class="pill found">FOUND</span>' : '';
+  const pill = isClosed(r) ? `<span class="pill closed">${r.closed_via === 'others' ? 'CLOSED BY OTHERS' : 'CLOSED'}</span>` : isFound(r) ? '<span class="pill found">FOUND</span>' : '';
   const desc = [r.model_description, [r.manufacturer, r.model].filter(Boolean).join(' '), 'SN ' + (r.serial || '—')].filter(Boolean).join(' · ');
   const info = `<div class="main"><div class="ctl">${esc(r.control_number || '(no control #)')}${pill}</div>
       <div class="desc">${esc(desc)}</div>
@@ -450,13 +516,13 @@ document.addEventListener('click', async (e) => {
       break;
     case 'close': {
       const container = btn.closest('.item').parentElement;
-      updateRows([r], { closed_at: nowIso() });
+      updateRows([r], { closed_at: nowIso(), closed_via: 'me' });
       // Put the keyboard focus on the next WO so you can keep going.
       container.querySelector('button.wo')?.focus();
       break;
     }
     case 'reopen':
-      updateRows([r], { closed_at: null });
+      updateRows([r], { closed_at: null, closed_via: null });
       break;
   }
 });
@@ -697,11 +763,20 @@ $('monthSelect').addEventListener('change', (e) => {
 });
 
 $('menuBtn').addEventListener('click', () => $('menu').classList.toggle('hidden'));
-$('importBtn').addEventListener('click', () => { $('menu').classList.add('hidden'); $('importInput').click(); });
+let importMode = 'new';
+function pickFile(mode) {
+  importMode = mode;
+  $('menu').classList.add('hidden');
+  $('importInput').click();
+}
+$('importBtn').addEventListener('click', () => pickFile('new'));
+$('updateBtn').addEventListener('click', () => pickFile('update'));
 $('importInput').addEventListener('change', async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
-  if (f) await importFile(f);
+  if (!f) return;
+  if (importMode === 'update') await updateFromOpenList(f);
+  else await importNewMonth(f);
 });
 $('deleteMonthBtn').addEventListener('click', async () => {
   $('menu').classList.add('hidden');
