@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = '2026-12-15.1';
+const APP_VERSION = '2026-12-15.2';
 const $ = (id) => document.getElementById(id);
 $('version').textContent = 'Version ' + APP_VERSION;
 
@@ -801,28 +801,26 @@ $('signOutBtn').addEventListener('click', async () => {
 });
 
 // ----- Sign in -----
-$('emailForm').addEventListener('submit', async (e) => {
+$('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const email = $('emailInput').value.trim();
+  const btn = e.target.querySelector('button');
+  btn.disabled = true;
   $('authMsg').className = 'msg';
-  $('authMsg').textContent = 'Sending…';
-  const { error } = await sb.auth.signInWithOtp({
-    email,
-    options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname },
+  $('authMsg').textContent = 'Signing in…';
+  const { error } = await sb.auth.signInWithPassword({
+    email: $('emailInput').value.trim(),
+    password: $('passwordInput').value,
   });
+  btn.disabled = false;
   if (error) {
     $('authMsg').className = 'msg error';
-    $('authMsg').textContent = /signups? not allowed|not found/i.test(error.message)
-      ? 'That email isn\'t set up for this app.' : error.message;
+    $('authMsg').textContent = /invalid login/i.test(error.message)
+      ? 'Wrong email or password.'
+      : !navigator.onLine ? 'You\'re offline. Connect to sign in.' : error.message;
     return;
   }
-  $('authMsg').textContent = 'Email sent to ' + email;
-  $('codeForm').classList.remove('hidden');
-});
-$('codeForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const { error } = await sb.auth.verifyOtp({ email: $('emailInput').value.trim(), token: $('codeInput').value.trim(), type: 'email' });
-  if (error) { $('authMsg').className = 'msg error'; $('authMsg').textContent = error.message; }
+  $('passwordInput').value = '';
+  $('authMsg').textContent = '';
 });
 
 // ===================================================================

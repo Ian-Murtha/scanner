@@ -22,14 +22,19 @@ your signed-in account can read or change them.
 
 ### 2. Supabase: create your login
 1. **Authentication → Users → Add user → Create new user**. Enter your
-   email and any password (you won't use it), and tick **Auto Confirm User**.
+   email and the password you'll sign in with, and tick **Auto Confirm User**.
 2. **Authentication → Sign In / Providers**: make sure **Email** is enabled,
    then turn **off** "Allow new users to sign up". Only you can log in.
-3. **Authentication → URL Configuration**: set **Site URL** to your GitHub
-   Pages address (step 4), e.g. `https://ian-murtha.github.io/scanner/`, and
-   add the same address under **Redirect URLs**.
-4. *(Optional)* **Authentication → Emails → Magic Link**: add `{{ .Token }}`
-   to the template so the email also shows a 6-digit code you can type in.
+
+You sign in on each device with that email and password. The app stays
+signed in until you choose **☰ → Sign out**.
+
+**Forgot the password?** In the SQL Editor, run (with your email and a new
+password):
+```sql
+update auth.users set encrypted_password = crypt('NEW-PASSWORD', gen_salt('bf'))
+where email = 'you@example.com';
+```
 
 ### 3. Connect the app
 **Project Settings → API** (or the **Connect** button): copy the
