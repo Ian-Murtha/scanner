@@ -182,3 +182,13 @@ ul.plain li { padding: 6px 10px; border-bottom: 1px solid var(--border); font-fa
 }
 .toast.error { background: #7a2630; }
 .version { text-align: center; color: var(--muted); font-size: 11px; margin-top: 24px; opacity: .6; }
+
+.updateBanner {
+  position: fixed; left: 50%; top: 10px; transform: translateX(-50%);
+  width: calc(100% - 24px); max-width: 520px;
+  display: flex; gap: 10px; align-items: center; justify-content: space-between;
+  background: #233a66; border: 1px solid var(--accent);
+  padding: 10px 12px; border-radius: 12px; z-index: 60;
+  box-shadow: 0 6px 20px rgba(0,0,0,.4); font-size: 14px;
+}
+.updateBanner button { padding: 8px 14px; flex: none; }

@@ -83,6 +83,10 @@ the app instead, which stores them only in your Supabase project.
    department would make the rest look closed. The summary warns you if more
    than half your open WOs would be closed.
 
+**Updates:** when a new version is published, a banner says
+*New version … available*. Tap **Update now**. The version number is at the
+bottom of the page.
+
 **No signal?** Scans and ticks are saved on the device and sync when you're
 back online (the top bar shows how many are waiting).
 
