@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = '2026-12-15.2';
+const APP_VERSION = '2026-12-18.1';
 const $ = (id) => document.getElementById(id);
 $('version').textContent = 'Version ' + APP_VERSION;
 
@@ -195,6 +195,7 @@ function subscribe(id) {
 }
 
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkForUpdate();
   if (document.visibilityState === 'visible' && sb && monthId) { flush(); loadMonth(monthId, true); }
   if (document.visibilityState === 'hidden') stopCamera();
 });
@@ -824,6 +825,33 @@ $('loginForm').addEventListener('submit', async (e) => {
 });
 
 // ===================================================================
+// Updates: compare this page's version with the one on the server
+// ===================================================================
+async function checkForUpdate() {
+  if (!navigator.onLine) return;
+  try {
+    const res = await fetch('app.js?v=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const m = /APP_VERSION = '([^']+)'/.exec(await res.text());
+    if (m && m[1] !== APP_VERSION) {
+      $('updateText').textContent = `New version ${m[1]} available.`;
+      $('updateBanner').classList.remove('hidden');
+    }
+  } catch { /* offline or blocked: try again later */ }
+}
+$('updateBtn2').addEventListener('click', async () => {
+  $('updateBtn2').disabled = true;
+  $('updateBtn2').textContent = 'Updating…';
+  try {
+    // Drop every cached file so the reload fetches the new version.
+    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+    const reg = await navigator.serviceWorker?.getRegistration();
+    await reg?.update();
+  } catch { /* reload anyway */ }
+  location.reload();
+});
+
+// ===================================================================
 // Start
 // ===================================================================
 let started = false;
@@ -842,6 +870,8 @@ async function startApp() {
 
 (async function init() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  checkForUpdate();
+  setInterval(checkForUpdate, 30 * 60 * 1000);
   if (!sb) { show('setupView'); return; }
   const { data } = await sb.auth.getSession();
   // Offline with a saved list: open it anyway; changes sync once back online.
