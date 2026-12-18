@@ -48,7 +48,7 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 button:active { opacity: .8; }
 button:disabled { opacity: .4; cursor: not-allowed; }
 button.icon { padding: 8px 12px; }
-input[type=email], input[type=text], input[type=search], select {
+input[type=email], input[type=password], input[type=text], input[type=search], select {
   width: 100%;
   padding: 11px 12px;
   border-radius: 10px;

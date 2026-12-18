@@ -19,15 +19,10 @@
   <section id="authView" class="view hidden">
     <h1>PM Work Order Tracker</h1>
     <div class="card">
-      <p>Sign in with your email. You'll get a login link. Open it on this device.</p>
-      <form id="emailForm">
-        <input type="email" id="emailInput" placeholder="you@example.com" required autocomplete="email">
-        <button class="primary" type="submit">Email me a login link</button>
-      </form>
-      <form id="codeForm" class="hidden">
-        <p class="muted">Check your email and tap the link. If the email shows a 6-digit code instead, enter it here:</p>
-        <input type="text" id="codeInput" inputmode="numeric" placeholder="123456" autocomplete="one-time-code">
-        <button type="submit">Sign in with code</button>
+      <form id="loginForm">
+        <input type="email" id="emailInput" placeholder="Email" required autocomplete="username">
+        <input type="password" id="passwordInput" placeholder="Password" required autocomplete="current-password">
+        <button class="primary" type="submit">Sign in</button>
       </form>
       <p id="authMsg" class="msg"></p>
     </div>
@@ -42,7 +37,8 @@
         <button id="menuBtn" class="icon" aria-label="Menu">☰</button>
       </div>
       <div id="menu" class="menu hidden">
-        <button id="importBtn">📥 Import this month's spreadsheet</button>
+        <button id="importBtn">📥 Import a new month's list</button>
+        <button id="updateBtn">🔄 Update this month from open-WO list</button>
         <button id="deleteMonthBtn">🗑️ Delete selected month</button>
         <button id="signOutBtn">↩️ Sign out</button>
         <input type="file" id="importInput" accept=".xlsx" hidden>

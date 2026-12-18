@@ -28,8 +28,12 @@ create table if not exists public.work_orders (
   found_at           timestamptz,   -- set when the unit is scanned / marked found
   found_via          text,          -- 'scan' or 'manual'
   closed_at          timestamptz,   -- set when the WO is entered in the work order system
+  closed_via         text,          -- 'me', or 'others' when an open-WO list shows it closed
   unique (month_id, wo_number)
 );
+-- Added Dec 2026; safe to run on an existing database.
+alter table public.work_orders add column if not exists closed_via text;
+
 create index if not exists work_orders_month_idx on public.work_orders (month_id);
 
 -- Only the signed-in owner can see or change their rows.
